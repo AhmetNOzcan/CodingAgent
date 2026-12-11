@@ -78,12 +78,74 @@ describe("delivery", () => {
     expect(h.jira.lastComment("T-1")).toContain("- analysis_options.yaml");
   });
 
-  it("fails the ticket on a dependency manifest change", async () => {
+  it("fails the ticket on a change to the root dependency manifest", async () => {
     h.agent.next(change("pubspec.yaml", "name: sample\ndependencies:\n  http: any\n"));
     await h.poll();
     expect(await state()).toBe("FAILED");
-    expect(h.jira.lastComment("T-1")).toContain("Dependency changes are not supported");
+    expect(h.jira.lastComment("T-1")).toContain("The only dependency change the agent may make");
     expect(remoteHas(h, "ai/T-1")).toBe(false);
+  });
+
+  const HOME = "packages/home/pubspec.yaml";
+  const homeWith = (line: string): string => `name: home\nversion: 0.0.1\nresolution: workspace\n\ndependencies:\n  flutter:\n    sdk: flutter\n  equatable: any\n${line}\n`;
+
+  it("delivers a dependency on another workspace package, resolving offline before the checks", async () => {
+    // The stand-in records its arguments and changes the lock file, as a resolution may.
+    h.stubFlutter('echo "$*" >> "$(git rev-parse --git-dir)/flutter-calls"; echo "lock by pub" > pubspec.lock');
+    h.agent.next((ctx) => {
+      ctx.write(HOME, homeWith("  ui: 0.0.1"));
+      ctx.write("lib/a.dart", "// uses ui\n");
+      return finished();
+    });
+    await h.poll();
+    expect(await state()).toBe("PR_OPEN");
+    expect(lastCommitFiles(h, "ai/T-1")).toEqual(["lib/a.dart", HOME]);
+    expect(git(h.origin, "show", `ai/T-1:${HOME}`)).toContain("  ui: 0.0.1\n");
+    // The lock file the resolution rewrote is neither a violation nor committed.
+    expect(git(h.origin, "show", "ai/T-1:pubspec.lock")).toBe("lock v1\n");
+    expect(h.gateCalls).toBe(1);
+  });
+
+  it.each([
+    ["an external package", homeWith("  http: any"), "http is not a package of this workspace"],
+    ["a changed existing line", homeWith("  ui: 0.0.1").replace("equatable: any", "equatable: ^2.0.0"), "existing lines were changed or removed"],
+    ["a path dependency", homeWith("  ui:\n    path: ../../../elsewhere"), "not a plain `name: version` dependency line"],
+    ["another version", homeWith("  ui: 9.9.9"), "ui must be added as `ui: 0.0.1`"],
+  ])("fails the ticket on %s in a member's manifest, before the checks run", async (_name, content, reason) => {
+    h.agent.next(change(HOME, content));
+    await h.poll();
+    expect(await state()).toBe("FAILED");
+    expect(h.jira.lastComment("T-1")).toContain(`- ${HOME} (${reason}`);
+    expect(h.gateCalls).toBe(0);
+    expect(remoteHas(h, "ai/T-1")).toBe(false);
+  });
+
+  it("does not accept a member the agent declared itself", async () => {
+    h.agent.next((ctx) => {
+      ctx.write("packages/evil/pubspec.yaml", "name: evil\nversion: 0.0.1\n");
+      ctx.write(HOME, homeWith("  evil: 0.0.1"));
+      return finished();
+    });
+    await h.poll();
+    expect(await state()).toBe("FAILED");
+    const comment = h.jira.lastComment("T-1");
+    expect(comment).toContain("- packages/evil/pubspec.yaml");
+    expect(comment).toContain(`- ${HOME} (evil is not a package of this workspace)`);
+    expect(h.gateCalls).toBe(0);
+  });
+
+  it("gives a failed resolution to the agent as a fix round", async () => {
+    h.stubFlutter('case "$*" in *--offline*) echo "version solving failed"; exit 1;; esac');
+    h.agent.next(change(HOME, homeWith("  ui: 0.0.1")), () => {
+      h.stubFlutter("exit 0");
+      return finished();
+    });
+    await h.poll();
+    expect(h.agent.calls[1]?.prompt).toContain("flutter pub get --offline");
+    expect(h.agent.calls[1]?.prompt).toContain("version solving failed");
+    expect(await state()).toBe("PR_OPEN");
+    expect((await h.tickets.get("T-1"))?.fixRoundsUsed).toBe(1);
+    expect(h.gateCalls).toBe(1);
   });
 
   it("neither fails on nor commits a lock file changed only by preparation", async () => {

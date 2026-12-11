@@ -22,7 +22,7 @@ export interface Services {
   runs: RunStore;
   jira: Pick<JiraClient, "search" | "getIssue" | "listComments" | "addComment" | "updateLabels">;
   ado: Pick<AdoClient, "findActivePullRequest" | "createPullRequest">;
-  workspace: Pick<Workspace, "create" | "prepare" | "isPrepared" | "remove" | "changedFiles" | "commit" | "push" | "hasUnpushedCommits" | "diff" | "pathFor">;
+  workspace: Pick<Workspace, "create" | "prepare" | "isPrepared" | "remove" | "changedFiles" | "commit" | "push" | "hasUnpushedCommits" | "diff" | "pathFor" | "fileAtHead" | "refreshDependencies">;
   runner: Pick<AgentRunner, "run">;
   gate: Gate;
   protectedPaths: ProtectedPaths;

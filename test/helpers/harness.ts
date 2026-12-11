@@ -227,7 +227,11 @@ export async function createHarness(env: Record<string, string> = {}): Promise<H
   mkdirSync(join(seed, "lib"), { recursive: true });
   mkdirSync(join(seed, "tool"));
   git(seed, "init", "--quiet");
-  writeFileSync(join(seed, "pubspec.yaml"), "name: sample\n");
+  writeFileSync(join(seed, "pubspec.yaml"), "name: sample\nworkspace:\n  - packages/home\n  - packages/ui\n");
+  for (const name of ["home", "ui"]) {
+    mkdirSync(join(seed, "packages", name), { recursive: true });
+    writeFileSync(join(seed, "packages", name, "pubspec.yaml"), `name: ${name}\nversion: 0.0.1\nresolution: workspace\n\ndependencies:\n  flutter:\n    sdk: flutter\n  equatable: any\n`);
+  }
   writeFileSync(join(seed, "pubspec.lock"), "lock v1\n");
   writeFileSync(join(seed, "lib", "a.dart"), "// a\n");
   writeFileSync(join(seed, "tool", "verify.sh"), "#!/bin/sh\nexit 0\n");

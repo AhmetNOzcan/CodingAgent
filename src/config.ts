@@ -15,6 +15,7 @@ export const ALL_STATE_LABELS: readonly StateLabel[] = Object.values(STATE_LABEL
 export const DEFAULT_COMMAND_ALLOWLIST = [
   "flutter analyze",
   "flutter test --no-pub",
+  "flutter pub get --offline",
   "dart analyze",
   "dart test",
   "dart format",

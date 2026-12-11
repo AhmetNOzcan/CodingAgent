@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { relativeInside } from "./paths.js";
 import type { ProtectedPaths } from "./protected.js";
 import { checkShellCommand } from "./shell.js";
@@ -47,6 +49,9 @@ export function decideToolUse(toolName: string, input: unknown, context: ToolPol
     if (relative === null) return deny(`path is outside the ticket's worktree: ${path}`);
     if (WRITE_TOOLS.has(toolName)) {
       const pattern = context.protectedPaths.patternFor(relative);
+      // An existing workspace member's manifest may be edited: delivery accepts only an added
+      // dependency on another workspace package and fails the ticket on anything else.
+      if (pattern && /\/pubspec\.yaml$/.test(relative) && existsSync(join(context.worktree, relative))) return { allow: true };
       if (pattern) return deny(`${relative} is a protected path (${pattern}) and must not be changed; if the ticket cannot be done without it, declare it not doable`);
     }
     return { allow: true };

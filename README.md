@@ -99,12 +99,13 @@ There are four independent layers. Each holds if another is misconfigured.
 ```
 flutter analyze            dart analyze        dart format      dart fix
 flutter test --no-pub      dart test           dart run build_runner
+flutter pub get --offline
 bloc lint                  tool/test.sh        tool/verify_tokens.sh
 tool/verify_strings.sh     tool/verify_conventions.sh
 git status                 git diff            git log
 ```
 
-`flutter pub get` is not available to the agent: the service runs it once when it creates the worktree. A ticket that needs a new or changed dependency is reported as not doable.
+The agent cannot fetch packages: the service runs `flutter pub get` once when it creates the worktree. `flutter pub get --offline` is allowed in exactly that form, for the one dependency change described below.
 
 **Protected paths.** A change to any of these fails the ticket and nothing is pushed. Patterns are relative to the repository root; `*` matches within a directory, `**` across directories. Defaults:
 
@@ -117,6 +118,8 @@ apps/*/android/**/*.gradle*    apps/*/android/gradle.properties
 apps/*/config/**               apps/*/scripts/**
 **/pubspec.yaml                pubspec.lock
 ```
+
+**Dependencies.** One change to a `pubspec.yaml` is accepted: adding a dependency on another package of the same pub workspace to a member's `pubspec.yaml`, as a new `name: version` line under `dependencies:` or `dev_dependencies:`, with that package's version or `any`. It adds no code that is not already in the repository. Anything else fails the ticket: a package from outside the workspace, a changed or removed line, a `path:` or `git:` dependency, a new `pubspec.yaml`, the root `pubspec.yaml`, or `pubspec.lock`. Workspace packages are read from the last commit, so the agent cannot declare one and then depend on it. When such a change is present, the service resolves dependencies itself, offline, before its checks. If you set `COMMAND_ALLOWLIST` yourself, include `flutter pub get --offline`, or the agent can add the dependency but not test against it.
 
 Files that `flutter pub get` changes when the worktree is created (the lock file, generated iOS configuration) are recorded and left out of the commit unless the agent changes them further.
 

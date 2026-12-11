@@ -159,6 +159,31 @@ export class Workspace {
     return record;
   }
 
+  /**
+   * Resolves dependencies again without fetching anything, after an accepted
+   * `pubspec.yaml` change. Files this changes join the preparation record, so
+   * they are not taken for the agent's work. Returns the output on failure.
+   */
+  async refreshDependencies(worktree: string): Promise<{ ok: true } | { ok: false; output: string }> {
+    const hashes = async (): Promise<Map<string, string>> => new Map((await this.dirtyPaths(worktree)).map((path) => [path, hashFile(join(worktree, path))]));
+    const before = await hashes();
+    const result = await runCommand(this.options.flutterBin, ["pub", "get", "--offline"], worktree);
+    if (result.code !== 0) return { ok: false, output: result.output };
+    const record = await this.preparationRecord(worktree);
+    for (const [path, hash] of await hashes()) if (before.get(path) !== hash) record[path] = hash;
+    writeFileSync(await this.recordPath(worktree), JSON.stringify(record, null, 2));
+    return { ok: true };
+  }
+
+  /** A file's content at the worktree's last commit, or null when it is not in that commit. */
+  async fileAtHead(worktree: string, path: string): Promise<string | null> {
+    try {
+      return await this.git(["show", `HEAD:${path}`], worktree);
+    } catch {
+      return null;
+    }
+  }
+
   async preparationRecord(worktree: string): Promise<PreparationRecord> {
     try {
       return JSON.parse(readFileSync(await this.recordPath(worktree), "utf8")) as PreparationRecord;

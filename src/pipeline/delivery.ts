@@ -1,7 +1,10 @@
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fixPrompt } from "../agent/prompts.js";
 import type { RunEnd } from "../agent/runner.js";
 import { STATE_LABELS } from "../config.js";
 import type { JiraIssue } from "../jira/client.js";
+import { readWorkspaceMembers, refusedDependencyChange, type WorkspaceMembers } from "../policy/dependencies.js";
 import type { GateFailure } from "./gate.js";
 import { codeBlock, comment, syncLabel, type Services } from "./services.js";
 
@@ -34,17 +37,49 @@ export class DeliveryStopped extends Error {
 }
 
 const isDependencyFile = (path: string): boolean => /(^|\/)pubspec\.(yaml|lock)$/.test(path);
+/** A workspace member's manifest; the root one is never changeable. */
+const isMemberManifest = (path: string): boolean => /\/pubspec\.yaml$/.test(path);
 
-function protectedReason(files: string[]): string {
-  const list = files.map((file) => `- ${file}`).join("\n");
-  const dependency = files.some(isDependencyFile) ? "Dependency changes are not supported: the agent may not change pubspec.yaml or pubspec.lock. " : "";
+interface ChangeCheck {
+  /** Protected files the agent changed, with the reason where there is one beyond "protected". */
+  violations: Array<{ file: string; reason?: string }>;
+  /** True when an accepted `pubspec.yaml` change is present. */
+  dependenciesChanged: boolean;
+}
+
+function protectedReason(violations: ChangeCheck["violations"]): string {
+  const list = violations.map(({ file, reason }) => `- ${file}${reason ? ` (${reason})` : ""}`).join("\n");
+  const dependency = violations.some(({ file }) => isDependencyFile(file))
+    ? "The only dependency change the agent may make is adding a dependency on another package of this workspace. "
+    : "";
   return `${dependency}The changes touch protected files, so nothing was pushed:\n${list}`;
 }
 
-/** Protected files among the agent's current changes. */
-async function protectedChanges(services: Pick<Services, "workspace" | "protectedPaths">, worktree: string): Promise<string[]> {
-  return services.protectedPaths.filter(await services.workspace.changedFiles(worktree));
+/**
+ * Protected files among the agent's current changes. A member's
+ * `pubspec.yaml` is let through when it only adds dependencies on workspace
+ * members, judged against the last commit.
+ */
+async function checkChanges(services: Pick<Services, "workspace" | "protectedPaths">, worktree: string): Promise<ChangeCheck> {
+  const check: ChangeCheck = { violations: [], dependenciesChanged: false };
+  let members: WorkspaceMembers | undefined;
+  for (const file of services.protectedPaths.filter(await services.workspace.changedFiles(worktree))) {
+    const before = isMemberManifest(file) ? await services.workspace.fileAtHead(worktree, file) : null;
+    const path = join(worktree, file);
+    // A new manifest, a deleted one, or a link is never accepted.
+    if (before === null || !existsSync(path) || lstatSync(path).isSymbolicLink()) {
+      check.violations.push({ file });
+      continue;
+    }
+    members ??= await readWorkspaceMembers((memberPath) => services.workspace.fileAtHead(worktree, memberPath));
+    const reason = refusedDependencyChange(before, readFileSync(path, "utf8"), members);
+    if (reason === null) check.dependenciesChanged = true;
+    else check.violations.push({ file, reason });
+  }
+  return check;
 }
+
+const RESOLVE_COMMAND = "flutter pub get --offline";
 
 function gateReason(failures: GateFailure[], rounds: number): string {
   const outputs = failures.map((failure) => `${failure.command}\n${codeBlock(failure.output, 3000)}`).join("\n\n");
@@ -63,12 +98,19 @@ export async function deliver(services: Services, input: DeliveryInput): Promise
   const maxRounds = services.config.limits.fixRounds;
   let summary = input.summary;
 
-  let violations = await protectedChanges(services, worktree);
-  if (violations.length > 0) return { kind: "failed", reason: protectedReason(violations) };
-
   for (;;) {
+    // Before anything unsandboxed runs on the agent's files, and again after every fix round.
+    const check = await checkChanges(services, worktree);
+    if (check.violations.length > 0) return { kind: "failed", reason: protectedReason(check.violations) };
     if (input.stopped?.()) throw new DeliveryStopped();
-    const failures = await services.gate(worktree);
+
+    let failures: GateFailure[] = [];
+    if (check.dependenciesChanged) {
+      // The checks must see the accepted dependencies as the service resolves them, not as the agent left them.
+      const resolved = await services.workspace.refreshDependencies(worktree);
+      if (!resolved.ok) failures = [{ command: RESOLVE_COMMAND, output: resolved.output }];
+    }
+    if (failures.length === 0) failures = await services.gate(worktree);
     if (failures.length === 0) break;
     const ticket = await services.tickets.get(key);
     const used = ticket?.fixRoundsUsed ?? maxRounds;
@@ -79,10 +121,6 @@ export async function deliver(services: Services, input: DeliveryInput): Promise
     if (end.kind !== "finished") return { kind: "agent", end };
     summary = end.summary;
   }
-
-  // Fix rounds change files, so the check runs again before anything leaves the machine.
-  violations = await protectedChanges(services, worktree);
-  if (violations.length > 0) return { kind: "failed", reason: protectedReason(violations) };
 
   if (input.stopped?.()) throw new DeliveryStopped();
   const changed = await services.workspace.changedFiles(worktree);

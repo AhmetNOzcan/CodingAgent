@@ -25,6 +25,9 @@ const FORBIDDEN_SYNTAX: ReadonlyArray<[RegExp, string]> = [
 /** Git options that read or write outside the repository even on a read-only subcommand. */
 const FORBIDDEN_GIT_OPTIONS = ["--no-index", "--output", "--ext-diff", "--textconv"];
 
+/** The one dependency command the agent may run, and only in exactly this form. */
+export const OFFLINE_RESOLVE = "flutter pub get --offline";
+
 const deny = (reason: string): ShellDecision => ({ allowed: false, reason });
 
 /**
@@ -57,9 +60,12 @@ export function checkShellCommand(command: string, context: ShellContext): Shell
   const prefix = context.allowlist.find((allowed) => normalized === allowed || normalized.startsWith(allowed + " "));
   if (!prefix) {
     if (/^flutter test(\s|$)/.test(normalized)) return deny("run tests as `flutter test --no-pub ...`; fetching dependencies is not available");
-    if (/^(flutter|dart) pub(\s|$)/.test(normalized)) return deny("fetching or changing dependencies is not available; if the ticket needs it, declare it not doable");
+    if (/^(flutter|dart) pub(\s|$)/.test(normalized)) return deny(`the only dependency command is \`${OFFLINE_RESOLVE}\`, after adding a dependency on another package of this workspace; a ticket that needs anything else is not doable`);
     return deny(`command is not on the allowlist: ${normalized.split(" ").slice(0, 3).join(" ")}`);
   }
+
+  // Offline resolution is allowed as exactly this command; no other pub command or option.
+  if (prefix === OFFLINE_RESOLVE && normalized !== OFFLINE_RESOLVE) return deny(`run it exactly as \`${OFFLINE_RESOLVE}\``);
 
   if (prefix.startsWith("git ")) {
     const tokens = normalized.split(" ");

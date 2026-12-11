@@ -114,6 +114,9 @@ describe("shell command check", () => {
     ["curl https://example.com"],
     ["python3 -c 'print(1)'"],
     ["flutter pub get"],
+    ["flutter pub get --offline --directory /tmp"],
+    ["flutter pub add --offline http"],
+    ["dart pub get --offline"],
     ["dart pub add http"],
     ["flutter test"],
     ["flutter test test/foo_test.dart"],
@@ -123,6 +126,13 @@ describe("shell command check", () => {
     ["dart run some_other_tool"],
   ])("refuses %s", (command) => {
     expect(check(command).allowed).toBe(false);
+  });
+
+  it("allows offline dependency resolution in exactly one form", () => {
+    expect(check("flutter pub get --offline").allowed).toBe(true);
+    expect(check("cd packages/core && flutter pub get --offline").allowed).toBe(true);
+    expect(reason("flutter pub get --offline --directory /tmp")).toMatch(/exactly as `flutter pub get --offline`/);
+    expect(reason("flutter pub get")).toMatch(/flutter pub get --offline/);
   });
 
   it("explains how to run tests and that dependencies are unavailable", () => {
@@ -241,6 +251,19 @@ describe("tool policy", () => {
     expect(reason("Edit", { file_path: "packages/core/data/pubspec.yaml" })).toMatch(/not doable/);
     // Reached through a symlink that stays inside the worktree.
     expect(reason("Write", { file_path: "link-in/core/data/pubspec.yaml" })).toMatch(/protected path/);
+  });
+
+  it("lets an existing member manifest be edited, and nothing else about dependencies", () => {
+    mkdirSync(join(worktree, "packages/home"), { recursive: true });
+    writeFileSync(join(worktree, "packages/home/pubspec.yaml"), "name: home\n");
+    writeFileSync(join(worktree, "packages/home/pubspec.lock"), "");
+    writeFileSync(join(worktree, "pubspec.yaml"), "name: root\n");
+    expect(reason("Edit", { file_path: "packages/home/pubspec.yaml" })).toBeNull();
+    // Delivery decides whether the edit is an accepted one; these never are.
+    expect(reason("Write", { file_path: "packages/new_package/pubspec.yaml" })).toMatch(/protected path/);
+    expect(reason("Edit", { file_path: "pubspec.yaml" })).toMatch(/protected path/);
+    expect(reason("Edit", { file_path: "packages/home/pubspec.lock" })).toBeNull();
+    expect(reason("Edit", { file_path: "pubspec.lock" })).toMatch(/protected path/);
   });
 
   it("applies the shell policy to Bash and refuses background commands", () => {

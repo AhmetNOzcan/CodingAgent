@@ -60,7 +60,9 @@ describe("prompts", () => {
     expect(prompt).toContain("`not_doable`");
     expect(prompt).toContain("flutter test --no-pub");
     expect(prompt).toMatch(/Do not commit, push/);
-    expect(prompt).toMatch(/new or changed dependency.*not doable/);
+    expect(prompt).toMatch(/add a dependency on another package of this repository's workspace/);
+    expect(prompt).toContain("exactly `flutter pub get --offline`");
+    expect(prompt).toMatch(/package from outside the workspace.*not doable/);
     expect(prompt).toMatch(/No other tools exist/);
     for (const command of DEFAULT_COMMAND_ALLOWLIST) expect(prompt).toContain(command);
   });
