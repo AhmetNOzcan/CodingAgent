@@ -1,0 +1,22 @@
+# Local Postgres for development. The service itself runs as a Node process
+# on the host (it needs the Flutter SDK, git, and the OS sandbox).
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: agent
+      POSTGRES_DB: jira_coding_agent
+    ports:
+      # Bound to localhost only; 5433 avoids clashing with a host Postgres.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent -d jira_coding_agent"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

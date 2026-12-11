@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Service runtime data (worktrees, agent sessions) when kept inside the repo
+/data/

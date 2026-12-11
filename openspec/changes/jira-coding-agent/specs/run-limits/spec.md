@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Bounds how much the service does at once and how much time and money a single ticket can consume, and defines one consistent way for a ticket to fail when a bound is reached.
+Bounds how much the service does at once and how much time and money a single ticket can consume, how much money all tickets together can consume in a month, and defines one consistent way for a ticket to fail when a bound is reached.
 
 ## ADDED Requirements
 
@@ -31,6 +31,37 @@ The system SHALL track the cost of every agent run, sum it per ticket across all
 #### Scenario: Retry gets a fresh budget
 - **WHEN** a developer removes `ai-failed` and the ticket is claimed again
 - **THEN** the ticket's cost total starts from zero
+
+#### Scenario: Re-queue gets a fresh budget
+- **WHEN** a developer removes `ai-pr-open` and the ticket is claimed again
+- **THEN** the ticket's cost total starts from zero
+
+#### Scenario: Stopped run is still counted
+- **WHEN** a run is stopped by the timeout, a cost cap, or a cancellation
+- **THEN** the cost incurred up to the stop is included in the ticket's total and in the month's total
+
+### Requirement: Monthly budget
+The system SHALL sum the cost of all agent runs of all tickets in the current calendar month, in a configured time zone (default UTC), and SHALL NOT start or resume an agent run while that sum has reached the configured monthly cap.
+
+#### Scenario: Budget exhausted before a run starts
+- **WHEN** the month's spend has reached the monthly cap and an eligible or answered ticket exists
+- **THEN** no agent run is started for it
+
+#### Scenario: Run limited by the smaller remainder
+- **WHEN** a run starts for a ticket with 10 left of its own cap while the month has 4 left
+- **THEN** the run can spend at most 4
+
+#### Scenario: Monthly cap reached during a run
+- **WHEN** a run's cost brings the month's spend to the monthly cap
+- **THEN** the run is stopped and the ticket fails with the monthly budget stated as the reason in the comment
+
+#### Scenario: New month
+- **WHEN** a new calendar month begins in the configured time zone
+- **THEN** the month's spend counts from zero and tickets held back by the budget are picked up on a later poll
+
+#### Scenario: Retry does not reset the month
+- **WHEN** a developer removes `ai-failed` and the ticket is claimed again
+- **THEN** the ticket's own total starts from zero and the month's spend still includes the ticket's earlier runs
 
 ### Requirement: Per-run timeout
 The system SHALL stop an agent run that exceeds a configured wall-clock duration.
