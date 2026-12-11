@@ -36,6 +36,10 @@ The system SHALL claim an eligible ticket before starting work on it, and SHALL 
 - **WHEN** an eligible ticket is found and the concurrency limit is already reached
 - **THEN** the ticket is left unclaimed and unlabelled until a slot is free
 
+#### Scenario: Monthly budget exhausted
+- **WHEN** an eligible ticket is found and the monthly budget is exhausted
+- **THEN** the ticket is left unclaimed and unlabelled, and no comment is posted, until budget is available
+
 ### Requirement: State labels
 The system SHALL show a ticket's state with exactly one of the labels `ai-working`, `ai-waiting`, `ai-pr-open`, or `ai-failed` from the moment it is claimed, and SHALL leave the trigger label in place.
 
@@ -71,3 +75,29 @@ The system SHALL treat a ticket as eligible again when `ai-failed` is removed an
 #### Scenario: Developer asks for a retry
 - **WHEN** a developer removes `ai-failed` from a ticket that still has `aiagent` and an assignee
 - **THEN** the service claims the ticket again on a later poll and starts a new agent session
+
+### Requirement: Re-queue by removing the pull request label
+The system SHALL treat a ticket as eligible again when `ai-pr-open` is removed and the trigger label is still present, and SHALL continue it on the ticket's existing branch with the comments added since the pull request was reported.
+
+#### Scenario: Reviewer wants changes
+- **WHEN** a developer writes a change request as a ticket comment and removes `ai-pr-open` from a ticket that still has `aiagent` and an assignee
+- **THEN** the service claims the ticket again on a later poll, the agent continues from the ticket's branch with its earlier context and receives the new comments, and the label is `ai-working`
+
+#### Scenario: Label removed without a comment
+- **WHEN** a developer removes `ai-pr-open` without adding a comment
+- **THEN** the ticket is claimed again and the agent can ask what should change
+
+#### Scenario: Trigger label removed from a ticket with a pull request
+- **WHEN** `aiagent` is removed from a ticket labelled `ai-pr-open`
+- **THEN** the service does nothing further on the ticket and leaves the pull request as it is
+
+### Requirement: Service labels are restored
+The system SHALL put back a state label that was removed by hand from a ticket that is being worked on or waiting for an answer while the trigger label is still present.
+
+#### Scenario: Working label removed by hand
+- **WHEN** a person removes `ai-working` from a ticket the service is working on and leaves `aiagent`
+- **THEN** the label is added again on a later poll and the agent run is not affected
+
+#### Scenario: Waiting label removed by hand
+- **WHEN** a person removes `ai-waiting` from a ticket that is waiting for an answer and leaves `aiagent`
+- **THEN** the label is added again on a later poll and the ticket is not claimed as new work
