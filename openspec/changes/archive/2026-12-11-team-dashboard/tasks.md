@@ -25,4 +25,4 @@
 ## 5. Verification
 
 - [x] 5.1 Run typecheck, lint, all tests and `openspec validate team-dashboard --strict`
-- [ ] 5.2 Start the service and the dashboard against the local database, open the page from a second machine on the network, and check a working ticket, a failed ticket, the month's spend against `SELECT sum(cost_usd) FROM runs` for the month, and that the page works while the service is stopped
+- [x] 5.2 Start the service and the dashboard against the local database, open the page from a second machine on the network, and check a working ticket, a failed ticket, the month's spend against `SELECT sum(cost_usd) FROM runs` for the month, and that the page works while the service is stopped

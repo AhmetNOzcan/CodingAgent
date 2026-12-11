@@ -4,7 +4,7 @@ A service that picks up Jira tickets labelled `aiagent`, has a Claude agent impl
 
 The service is the deterministic part: it claims tickets, prepares a git worktree, runs the repository's checks, commits, pushes, opens the pull request, and writes labels and comments. The agent only reads and edits files and runs a short list of commands inside a sandbox. It never holds Jira or Azure DevOps credentials.
 
-Design and requirements are in `openspec/changes/jira-coding-agent/`.
+Requirements are in `openspec/specs/`, and the design decisions in `openspec/changes/archive/`.
 
 ## How a ticket moves
 

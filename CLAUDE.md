@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Node/TypeScript service that polls Jira for tickets labelled `aiagent`, runs a sandboxed Claude agent (Claude Agent SDK) in a git worktree of a separate Flutter repository, and opens a pull request on Azure DevOps Server. The README covers configuration, the label workflow, and operations; `openspec/changes/*/design.md` and `specs/` hold the design decisions and requirements.
+A Node/TypeScript service that polls Jira for tickets labelled `aiagent`, runs a sandboxed Claude agent (Claude Agent SDK) in a git worktree of a separate Flutter repository, and opens a pull request on Azure DevOps Server. The README covers configuration, the label workflow, and operations; `openspec/specs/` holds the requirements and `openspec/changes/archive/*/design.md` the design decisions.
 
 Two different repositories are in play: this one (the service) and the Flutter repository the agent works on (`REPO_PATH`, a clone the service owns). Flutter-specific defaults in `src/config.ts` (command allowlist, gate commands, protected paths) describe that other repository.
 
@@ -93,4 +93,4 @@ Four independent layers; a change to one must not assume another:
 
 ## OpenSpec
 
-Changes are specified under `openspec/changes/<name>/` (proposal, design, delta specs, tasks) and worked on with the `openspec-*` skills. Both existing changes are implemented but not yet archived, so `openspec/specs/` is still empty and the requirements live in each change's `specs/` directory.
+Changes are specified under `openspec/changes/<name>/` (proposal, design, delta specs, tasks) and worked on with the `openspec-*` skills. Requirements are in `openspec/specs/<capability>/spec.md`; finished changes are under `openspec/changes/archive/`.
