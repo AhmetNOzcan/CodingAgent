@@ -40,7 +40,7 @@ describe("delivery", () => {
     expect(h.jira.lastComment("T-1")).toContain("https://ado.example.com/pr/1");
     expect(h.jira.lastComment("T-1")).toMatch(/^_Automated comment/);
     expect(existsSync(worktree())).toBe(false);
-    expect(await h.tickets.get("T-1")).toMatchObject({ prUrl: "https://ado.example.com/pr/1", worktreePath: null, labelSynced: true });
+    expect(await h.tickets.get("T-1")).toMatchObject({ summary: "Summary of T-1", prUrl: "https://ado.example.com/pr/1", worktreePath: null, labelSynced: true });
     // The ticket's workflow is untouched.
     expect(h.jira.issue("T-1")).toMatchObject({ status: "To Do", assigneeAccountId: "acc-dev" });
     // The first prompt is the ticket.

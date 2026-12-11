@@ -42,14 +42,42 @@ describe("migrations", () => {
     try {
       await Promise.all([migrate(other.pool), migrate(other.pool), migrate(other.pool)]);
       const count = await other.pool.query<{ n: string }>("SELECT count(*) AS n FROM schema_migrations");
-      expect(Number(count.rows[0]?.n)).toBe(1);
+      expect(Number(count.rows[0]?.n)).toBe(2);
     } finally {
       await other.drop();
+    }
+  });
+
+  it("adds the title column to a fresh database and to one that stopped at 001_init", async () => {
+    const column = (p: pg.Pool, schema: string) =>
+      p.query("SELECT is_nullable, data_type FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'tickets' AND column_name = 'summary'", [schema]);
+    expect((await column(pool, db.schema)).rows).toEqual([{ is_nullable: "YES", data_type: "text" }]);
+
+    const old = await testDatabase();
+    try {
+      // Put the schema back to where 001_init left it, with a ticket in it.
+      await old.pool.query("ALTER TABLE tickets DROP COLUMN summary");
+      await old.pool.query("DELETE FROM schema_migrations WHERE id = '002_ticket_summary'");
+      await old.pool.query("INSERT INTO tickets (key, state, branch) VALUES ('T-OLD', 'PR_OPEN', 'ai/T-OLD')");
+      expect(await migrate(old.pool)).toEqual(["002_ticket_summary"]);
+      expect((await column(old.pool, old.schema)).rows).toEqual([{ is_nullable: "YES", data_type: "text" }]);
+      expect((await new TicketStore(old.pool).get("T-OLD"))?.summary).toBeNull();
+    } finally {
+      await old.drop();
     }
   });
 });
 
 describe("claiming", () => {
+  it("records the title on a new claim and replaces it on a re-claim", async () => {
+    const first = await tickets.claim("T-1", "ai/T-1", limits, "Add retry to order sync");
+    expect(first).toMatchObject({ claimed: true, ticket: { summary: "Add retry to order sync" } });
+    await tickets.toFailed("T-1", "boom");
+    const again = await tickets.claim("T-1", "ai/T-1", limits, "Add retry and backoff to order sync");
+    expect(again).toMatchObject({ claimed: true, kind: "retry", ticket: { summary: "Add retry and backoff to order sync" } });
+    expect((await tickets.get("T-1"))?.summary).toBe("Add retry and backoff to order sync");
+  });
+
   it("claims a new ticket as WORKING", async () => {
     const result = await tickets.claim("T-1", "ai/T-1", limits);
     expect(result).toMatchObject({ claimed: true, kind: "new", ticket: { key: "T-1", state: "WORKING", branch: "ai/T-1", labelSynced: false, costUsd: 0 } });

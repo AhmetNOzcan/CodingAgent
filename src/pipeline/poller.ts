@@ -119,7 +119,7 @@ export class Poller {
     const unsynced = new Set((await services.tickets.listUnsynced("PR_OPEN", "FAILED", "CANCELLED")).map((ticket) => ticket.key));
     for (const issue of await services.jira.search(services.config.jira.jql)) {
       if (!isEligible(issue, services.config.jira.triggerLabel) || unsynced.has(issue.key)) continue;
-      const result = await services.tickets.claim(issue.key, branchFor(services.config, issue.key), this.limits);
+      const result = await services.tickets.claim(issue.key, branchFor(services.config, issue.key), this.limits, issue.summary);
       if (result.claimed) this.pipeline.start(issue.key, result.kind);
       else if (result.reason === "no_slot" || result.reason === "no_budget") return;
     }

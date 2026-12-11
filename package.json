@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
-    "start": "node --env-file-if-exists=.env dist/index.js"
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "dashboard": "node --env-file-if-exists=.env.dashboard dist/dashboard/index.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

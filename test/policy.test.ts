@@ -7,6 +7,7 @@ import { isInside, relativeInside } from "../src/policy/paths.js";
 import { ProtectedPaths } from "../src/policy/protected.js";
 import { buildSandboxSettings } from "../src/policy/sandbox.js";
 import { checkShellCommand } from "../src/policy/shell.js";
+import { serviceSecretFiles } from "../src/service.js";
 import { decideToolUse, type ToolPolicyContext } from "../src/policy/toolPolicy.js";
 
 let root: string;
@@ -300,6 +301,14 @@ describe("sandbox settings", () => {
         denyRead: ["/srv/agent/.env", "/home/agent/.ssh", "/home/agent/.aws", "/home/agent/.netrc", "/home/agent/.git-credentials", "/home/agent/.config/gh", "/home/agent/.azure", "/srv/extra"],
       },
     });
+  });
+
+  it("hides the service's and the dashboard's settings files, whether or not they exist", () => {
+    // Neither file exists in this directory. Deny paths are only listed, never opened,
+    // exactly like the credential locations in the home directory that are usually absent.
+    const dir = join(root, "service-dir");
+    const settings = buildSandboxSettings({ writableDirs: [], allowedHosts: [], denyRead: [] }, serviceSecretFiles(dir), "/home/agent");
+    expect(settings.filesystem?.denyRead?.slice(0, 2)).toEqual([join(dir, ".env"), join(dir, ".env.dashboard")]);
   });
 
   it("passes configured hosts through and never enables unsandboxed commands", () => {

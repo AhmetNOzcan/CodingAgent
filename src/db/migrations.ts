@@ -51,6 +51,13 @@ const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       );
     `,
   },
+  {
+    id: "002_ticket_summary",
+    sql: `
+      -- the ticket's title in Jira as of the last claim; NULL for tickets claimed before this column existed
+      ALTER TABLE tickets ADD COLUMN summary text;
+    `,
+  },
 ];
 
 /** Arbitrary constant identifying this service's migration lock. */

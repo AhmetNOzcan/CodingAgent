@@ -4,6 +4,7 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.dashboard.example
 *.log
 .DS_Store
 

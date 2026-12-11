@@ -4,6 +4,8 @@ export type TicketState = "WORKING" | "WAITING" | "PR_OPEN" | "FAILED" | "CANCEL
 
 export interface Ticket {
   key: string;
+  /** The ticket's title in Jira as of the last claim; null when it was claimed before titles were recorded. */
+  summary: string | null;
   state: TicketState;
   labelSynced: boolean;
   branch: string;
@@ -47,6 +49,7 @@ const SLOT_LOCK = 7_402_002;
 
 interface Row {
   key: string;
+  summary: string | null;
   state: TicketState;
   label_synced: boolean;
   branch: string;
@@ -67,6 +70,7 @@ interface Row {
 function toTicket(row: Row): Ticket {
   return {
     key: row.key,
+    summary: row.summary,
     state: row.state,
     labelSynced: row.label_synced,
     branch: row.branch,
@@ -126,9 +130,10 @@ export class TicketStore {
   /**
    * Claims an eligible ticket for work. Exactly one caller wins when several
    * race for the same ticket, and the concurrency limit and monthly budget are
-   * checked in the same transaction.
+   * checked in the same transaction. `summary` is the ticket's title in Jira
+   * now; it replaces the recorded one on every claim.
    */
-  async claim(key: string, branch: string, limits: Limits): Promise<ClaimResult> {
+  async claim(key: string, branch: string, limits: Limits, summary: string | null = null): Promise<ClaimResult> {
     return this.inSlotTransaction(async (client) => {
       const existing = await client.query<Row>("SELECT * FROM tickets WHERE key = $1 FOR UPDATE", [key]);
       const current = existing.rows[0];
@@ -139,7 +144,7 @@ export class TicketStore {
       if (reason) return { claimed: false, reason };
 
       if (!current) {
-        const inserted = await client.query<Row>("INSERT INTO tickets (key, state, branch) VALUES ($1, 'WORKING', $2) RETURNING *", [key, branch]);
+        const inserted = await client.query<Row>("INSERT INTO tickets (key, state, branch, summary) VALUES ($1, 'WORKING', $2, $3) RETURNING *", [key, branch, summary]);
         return { claimed: true, kind: "new", ticket: toTicket(inserted.rows[0] as Row) };
       }
       const kind: ClaimKind = current.state === "FAILED" ? "retry" : current.state === "PR_OPEN" ? "requeue" : "reclaim";
@@ -148,13 +153,14 @@ export class TicketStore {
       const updated = await client.query<Row>(
         `UPDATE tickets SET
            state = 'WORKING', label_synced = false, branch = $2, worktree_path = NULL,
+           summary = COALESCE($4, summary),
            session_id = CASE WHEN $3 THEN session_id ELSE NULL END,
            session_cost_usd = CASE WHEN $3 THEN session_cost_usd ELSE 0 END,
            question_comment_id = NULL, question_at = NULL,
            cost_usd = 0, fix_rounds_used = 0, failure_reason = NULL,
            claimed_at = now(), updated_at = now()
          WHERE key = $1 RETURNING *`,
-        [key, branch, keepSession],
+        [key, branch, keepSession, summary],
       );
       return { claimed: true, kind, ticket: toTicket(updated.rows[0] as Row) };
     });

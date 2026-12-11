@@ -15,6 +15,7 @@ npm ci
 docker compose up -d      # Postgres on 127.0.0.1:5433; tests need it
 npm run build             # tsc -p tsconfig.build.json -> dist/
 npm start                 # runs dist/index.js with .env; build first
+npm run dashboard         # runs dist/dashboard/index.js with .env.dashboard; build first
 npm run typecheck         # covers src, test, and scripts
 npm run lint
 npm test                  # vitest run
@@ -44,6 +45,10 @@ The split that shapes everything: **the service is deterministic and holds all c
 - **`runForTicket`** (`src/agent/ticketRun.ts`): wraps one agent run with its bookkeeping: the run row and transcript, session id, cost, the per-run budget (smaller of what is left of the ticket cap and the monthly cap), and a seeded replacement session when the stored session file is gone.
 - **`AgentRunner`** (`src/agent/runner.ts`): the only place that calls the SDK. Returns a `RunEnd` (`finished`, `not_doable`, `question`, `stopped`, `error`), taken from the structured output and the `ask_human` tool, never inferred from prose.
 - **`deliver`** (`src/pipeline/delivery.ts`): protected-path check → gate commands, with fix rounds that resume the agent → check again → commit and push by the service → find or create the pull request → ticket comment, label, worktree removal.
+
+### Dashboard
+
+`src/dashboard/` is a second entry point: a read-only web page over the same database, run as its own process with its own settings file (`.env.dashboard`) and no login. It must stay free of the service's credentials, so it does not import `loadConfig` or the stores; it shares only types. Its queries (`queries.ts`) name their columns and never select `runs.transcript`, because its database role is not granted that column. `render.ts` builds the page as a pure function of one snapshot, and every stored value goes through `escapeHtml`. It never runs migrations; the service owns the schema.
 
 ### State
 

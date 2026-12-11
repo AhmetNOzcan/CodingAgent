@@ -89,7 +89,7 @@ Lists take commas or new lines. Setting a list replaces its default.
 
 There are four independent layers. Each holds if another is misconfigured.
 
-1. **Sandbox.** Every command the agent starts runs in an OS sandbox. It can write only to the ticket's worktree and `SANDBOX_WRITABLE_DIRS`. It has no network except the hosts in `SANDBOX_ALLOWED_HOSTS` (none by default; binding to loopback is allowed because `flutter test` needs it). It cannot read the service's `.env`, `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, or `~/.azure`.
+1. **Sandbox.** Every command the agent starts runs in an OS sandbox. It can write only to the ticket's worktree and `SANDBOX_WRITABLE_DIRS`. It has no network except the hosts in `SANDBOX_ALLOWED_HOSTS` (none by default; binding to loopback is allowed because `flutter test` needs it). It cannot read the service's `.env`, the dashboard's `.env.dashboard`, `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, or `~/.azure`.
 2. **No credentials.** The agent's environment holds `PATH`, `HOME`, the Claude API key, and the session directory, nothing else. Jira and Azure DevOps tokens exist only in the service process.
 3. **Deny by default.** A tool call is allowed only if the service's policy allows it; nothing is ever deferred to a person, and the repository's own `.claude/settings.json` cannot widen it. The agent has the file tools (confined to the worktree), the shell, and a tool to ask the assignee a question. It has no web access.
 4. **The service delivers.** The agent cannot commit or push. The service checks the changes against the protected paths, runs the checks itself, and only then commits and pushes, with git hooks disabled.
@@ -205,6 +205,59 @@ SELECT sum(cost_usd) FROM runs WHERE started_at >= date_trunc('month', now() AT 
 ```
 
 Logs are JSON lines on standard output with a `ticket` field; `npm start | npx pino-pretty` makes them readable.
+
+## Dashboard
+
+A read-only web page that shows every ticket the service has picked up, with its title, state, links to Jira and to the pull request, and what it cost, plus the spend of the month against the cap, of all time, and per day. It is a separate process: it runs whether or not the service does, and it needs none of the service's credentials.
+
+**It has no login.** Anyone who can reach its address sees ticket keys, titles, states, the first line of failure reasons, and spend. It shows no run transcripts and no output of the repository's checks, and it offers no actions; a ticket is still steered with labels.
+
+### Database role
+
+Give the dashboard a role that can only read, and that cannot read the `transcript` column of `runs`, which holds the repository's code. Run once, as the database's owner, with a password of your own:
+
+```sql
+CREATE ROLE agent_dashboard LOGIN PASSWORD 'change-me';
+GRANT CONNECT ON DATABASE jira_coding_agent TO agent_dashboard;
+GRANT USAGE ON SCHEMA public TO agent_dashboard;
+GRANT SELECT ON tickets TO agent_dashboard;
+GRANT SELECT (id, ticket_key, started_at, ended_at, outcome, cost_usd) ON runs TO agent_dashboard;
+```
+
+With the local Postgres from `docker compose`: `psql postgres://agent:agent@127.0.0.1:5433/jira_coding_agent`.
+
+### Settings and start
+
+The dashboard reads `.env.dashboard`, never the service's `.env`. The service hides both files from the agent's commands.
+
+```sh
+cp .env.dashboard.example .env.dashboard   # then fill it in
+npm run build
+npm run dashboard
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DASHBOARD_DATABASE_URL` | required | Postgres connection URL of the read-only role. |
+| `JIRA_BASE_URL` | required | Jira site, for links to tickets. |
+| `DASHBOARD_HOST` | `127.0.0.1` | Address to listen on. The default serves this machine only; `0.0.0.0` serves everyone who can reach the machine. |
+| `DASHBOARD_PORT` | `8787` | Port to listen on. |
+| `MONTHLY_COST_CAP_USD` | `200` | Shown next to the month's spend. |
+| `TICKET_COST_CAP_USD` | `10` | Shown next to the spend of a ticket that is being worked on or waiting. |
+| `BUDGET_TIME_ZONE` | `UTC` | Time zone in which days and months start. |
+
+Give the last three the same values as in the service's `.env`. The dashboard only displays the caps; if they differ, the page shows the wrong limit while the service enforces its own. The spend figures come from the database and are the same ones the service's budget uses.
+
+Start the service at least once before the dashboard after upgrading: the service creates the database structure, and until then the dashboard answers with a page saying so.
+
+### What the page shows
+
+- **Tickets**, most recently changed first, at most 200 per view; the counts at the top filter by state. A ticket's title is recorded when the service claims it, so a rename in Jira shows after the next retry or change request, and tickets claimed before titles were recorded show their key alone until then.
+- **Spend per ticket** is the total of all its runs, including one in progress. For a ticket that is being worked on or waiting, the spend since it was last claimed is shown against the per-ticket cap.
+- **A run counts towards the day and month in which it started.**
+- The page reloads itself every 30 seconds. It cannot tell whether the service is running: a stopped service looks like a quiet one.
+
+The dashboard serves plain HTTP. Put a reverse proxy in front of it if the network requires TLS or access control.
 
 ## Development
 

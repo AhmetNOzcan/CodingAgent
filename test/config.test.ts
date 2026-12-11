@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { DASHBOARD_SETTING_KEYS } from "../src/dashboard/settings.js";
 import {
   CONFIG_KEYS,
   ConfigError,
@@ -184,11 +185,17 @@ describe("README.md", () => {
   it("names only configuration keys that exist", () => {
     // Environment variables that are not settings of the service.
     const other = new Set(["PUB_CACHE"]);
-    expect([...named].filter((key) => !CONFIG_KEYS.includes(key) && !other.has(key))).toEqual([]);
+    expect([...named].filter((key) => !CONFIG_KEYS.includes(key) && !DASHBOARD_SETTING_KEYS.includes(key) && !other.has(key))).toEqual([]);
   });
 
   it("documents every configuration key", () => {
     expect(CONFIG_KEYS.filter((key) => !readme.includes(`\`${key}\``))).toEqual([]);
+  });
+
+  it("documents every setting of the dashboard, and the example file lists them all", () => {
+    expect(DASHBOARD_SETTING_KEYS.filter((key) => !readme.includes(`\`${key}\``))).toEqual([]);
+    const example = readFileSync(new URL("../.env.dashboard.example", import.meta.url), "utf8");
+    expect(DASHBOARD_SETTING_KEYS.filter((key) => !new RegExp(`^(# )?${key}=`, "m").test(example))).toEqual([]);
   });
 });
 

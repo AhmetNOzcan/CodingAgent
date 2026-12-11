@@ -22,6 +22,14 @@ export interface Service {
   stop: () => Promise<void>;
 }
 
+/**
+ * Settings files in the service's directory that hold secrets: its own, and
+ * the dashboard's. Hidden from everything the agent runs.
+ */
+export function serviceSecretFiles(serviceDir: string): string[] {
+  return [join(serviceDir, ".env"), join(serviceDir, ".env.dashboard")];
+}
+
 /** Wires the real clients together from configuration. */
 export function buildServices(config: Config, pool: pg.Pool, log: Logger, serviceDir: string = process.cwd()): Services {
   return {
@@ -40,8 +48,7 @@ export function buildServices(config: Config, pool: pg.Pool, log: Logger, servic
       flutterBin: config.tools.flutter,
       token: config.ado.token,
     }),
-    // The service's own secrets file is hidden from everything the agent runs.
-    runner: new AgentRunner({ config, serviceSecrets: [join(serviceDir, ".env")] }),
+    runner: new AgentRunner({ config, serviceSecrets: serviceSecretFiles(serviceDir) }),
     gate: createGate(config.policy.gateCommands, gateEnvironment(config)),
     protectedPaths: new ProtectedPaths(config.policy.protectedPaths),
   };
